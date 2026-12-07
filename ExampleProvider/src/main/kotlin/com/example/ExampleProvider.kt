@@ -9,7 +9,7 @@ class LvguoProvider : MainAPI() {
     override var name = "黑豆短剧"
     override val hasMainPage = true
     override var lang = "zh"
-    override val supportedTypes = setOf(TvType.TvSeries, TvType.NSFW)
+    override val supportedTypes = setOf(TvType.TvSeries)
 
     override val mainPage = mainPageOf(
         "" to "Trang chủ",
@@ -74,14 +74,15 @@ class LvguoProvider : MainAPI() {
         val m3u8 = "https://heidoudjj.com/play/$seriesId/$ep.m3u8"
 
         callback.invoke(
-            ExtractorLink(
+            newExtractorLink(
                 source = name,
                 name = "$name - Tập $ep",
                 url = m3u8,
-                referer = mainUrl,
-                quality = Qualities.Unknown.value,
                 type = ExtractorLinkType.M3U8
-            )
+            ) {
+                this.referer = mainUrl
+                this.quality = Qualities.Unknown.value
+            }
         )
         return true
     }
