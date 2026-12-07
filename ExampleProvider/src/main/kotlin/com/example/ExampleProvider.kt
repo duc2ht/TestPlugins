@@ -1,69 +1,96 @@
-
 package com.example
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import org.jsoup.nodes.Element
 
-class ExampleProvider : MainAPI() {
-
+class LvguoProvider : MainAPI() {
     override var mainUrl = "https://lvguodjj.com"
-
-    override var name = "LVGuoDjj"
-
-    override var lang = "zh"
-
+    override var name = "黑豆短剧"
     override val hasMainPage = true
-
-    override val supportedTypes = setOf(
-        TvType.TvSeries
-    )
+    override var lang = "zh"
+    override val supportedTypes = setOf(TvType.TvSeries, TvType.NSFW)
 
     override val mainPage = mainPageOf(
-        "home" to "最新更新"
+        "" to "Trang chủ",
+        "/tag/doushi/" to "都市",
+        "/tag/jinji-luanlun/" to "禁忌"
     )
 
-    // Lấy danh sách phim
-    override suspend fun getMainPage(
-        page: Int,
-        request: MainPageRequest
-    ): HomePageResponse? {
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        val url = if (request.data.isBlank()) mainUrl else "$mainUrl${request.data}"
+        val doc = app.get(url).document
 
-        val document = app.get(mainUrl).document
+        val items = doc.select("a[href*='/series/details/']").mapNotNull { it.toSearchResult() }
+            .distinctBy { it.url }
 
-        val movies = document.select(
-            "article.HeidouViews_card__Nvcjj"
-        ).mapNotNull { card ->
+        return newHomePageResponse(request.name, items, hasNext = false)
+    }
 
-            val title = card.selectFirst(
-                "a.HeidouViews_cardTitle__kul4"
-            )?.text()?.trim().orEmpty()
+    override suspend fun search(query: String): List<SearchResponse> {
+        val doc = app.get("$mainUrl/search/?q=$query").document
+        return doc.select("a[href*='/series/details/']").mapNotNull { it.toSearchResult() }
+            .distinctBy { it.url }
+    }
 
-            val href = card.selectFirst(
-                "a.HeidouViews_poster__ekxo5"
-            )?.attr("href")?.trim().orEmpty()
+    override suspend fun load(url: String): LoadResponse {
+        val doc = app.get(url).document
+        val title = doc.selectFirst("h1, .title, title")?.text()?.substringBefore(" 在线观看")?.trim()
+            ?: url.substringAfterLast("/").substringBefore("-tb")
 
-            if (title.isBlank() || href.isBlank()) {
-                return@mapNotNull null
-            }
+        val plot = doc.selectFirst("p, .synopsis, .description")?.text()
 
-            newTvSeriesSearchResponse(
-                title,
-                fixUrl(href),
-                TvType.TvSeries
+        // Đếm số tập từ nút số (1,2,3... hoặc text "全X集" / "更新至X集")
+        val episodeCount = doc.select("button, a, span").mapNotNull { el ->
+            el.text().toIntOrNull()
+        }.maxOrNull() ?: 1
+
+        val seriesId = url.substringAfter("/series/details/").substringBefore("-tb.html")
+
+        val episodes = (1..episodeCount).map { ep ->
+            Episode(
+                data = "$seriesId|$ep",
+                name = "Tập $ep",
+                episode = ep
             )
         }
 
-        return newHomePageResponse(
-            request.name,
-            movies,
-            hasNext = false
-        )
+        return newTvSeriesLoadResponse(title, url, TvType.TvSeries, episodes) {
+            this.plot = plot
+            this.tags = doc.select("a[href*='/tag/']").map { it.text() }
+        }
     }
 
-    // Tìm kiếm: sẽ bổ sung sau khi xác định URL tìm kiếm
-    override suspend fun search(
-        query: String
-    ): List<SearchResponse> {
-        return emptyList()
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val (seriesId, ep) = data.split("|")
+        val m3u8 = "https://heidoudjj.com/play/$seriesId/$ep.m3u8"
+
+        callback.invoke(
+            newExtractorLink(
+                source = name,
+                name = "$name - Tập $ep",
+                url = m3u8,
+                type = ExtractorLinkType.M3U8
+            ) {
+                this.referer = mainUrl
+                this.quality = Qualities.Unknown.value
+            }
+        )
+        return true
+    }
+
+    private fun Element.toSearchResult(): SearchResponse? {
+        val href = absUrl("href")
+        if (!href.contains("/series/details/")) return null
+
+        val title = text().lines().firstOrNull { it.isNotBlank() && !it.contains("热度") && !it.contains("集") }
+            ?.trim() ?: return null
+
+        return newTvSeriesSearchResponse(title, href, TvType.TvSeries)
     }
 }
