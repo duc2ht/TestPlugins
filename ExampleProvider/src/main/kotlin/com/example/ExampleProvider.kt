@@ -47,11 +47,10 @@ class LvguoProvider : MainAPI() {
         val seriesId = url.substringAfter("/series/details/").substringBefore("-tb.html")
 
         val episodes = (1..episodeCount).map { ep ->
-            Episode(
-                data = "$seriesId|$ep",
-                name = "Tập $ep",
+            newEpisode("$seriesId|$ep") {
+                name = "Tập $ep"
                 episode = ep
-            )
+            }
         }
 
         return newTvSeriesLoadResponse(title, url, TvType.TvSeries, episodes) {
