@@ -39,22 +39,25 @@ jobs:
           java-version: 17
           distribution: temurin
 
-      - name: Setup Android SDK (manual)
+      - name: Setup Android SDK
         run: |
-          # Cài commandline-tools tối thiểu, không dùng gói "tools" cũ
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdline-tools.zip
-          unzip -q cmdline-tools.zip -d $HOME/android-sdk
+          mkdir -p $HOME/android-sdk
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdline-tools.zip
+          unzip -q /tmp/cmdline-tools.zip -d $HOME/android-sdk
           mkdir -p $HOME/android-sdk/cmdline-tools/latest
-          mv $HOME/android-sdk/cmdline-tools/* $HOME/android-sdk/cmdline-tools/latest/ || true
+          mv $HOME/android-sdk/cmdline-tools/cmdline-tools/* $HOME/android-sdk/cmdline-tools/latest/ || true
           export ANDROID_SDK_ROOT=$HOME/android-sdk
-          export PATH=$PATH:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin
+          export ANDROID_HOME=$HOME/android-sdk
+          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
           yes | sdkmanager --licenses || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" || true
+          # Tạo local.properties
+          echo "sdk.dir=$HOME/android-sdk" > $GITHUB_WORKSPACE/src/local.properties
 
       - name: Build Plugins
         env:
-          ANDROID_SDK_ROOT: ${{ env.HOME }}/android-sdk
-          ANDROID_HOME: ${{ env.HOME }}/android-sdk
+          ANDROID_HOME: /home/runner/android-sdk
+          ANDROID_SDK_ROOT: /home/runner/android-sdk
         run: |
           cd $GITHUB_WORKSPACE/src
           chmod +x gradlew
