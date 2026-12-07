@@ -48,11 +48,8 @@ jobs:
           export ANDROID_HOME=$HOME/android-sdk
           export ANDROID_SDK_ROOT=$HOME/android-sdk
           export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
-          # Accept licenses
           yes | sdkmanager --licenses || true
-          # Install required packages
           sdkmanager "platforms;android-35" "build-tools;34.0.0" "platform-tools"
-          # Create local.properties
           echo "sdk.dir=$HOME/android-sdk" > $GITHUB_WORKSPACE/src/local.properties
 
       - name: Build Plugins
@@ -62,7 +59,12 @@ jobs:
         run: |
           cd $GITHUB_WORKSPACE/src
           chmod +x gradlew
-          ./gradlew make makePluginsJson --no-daemon
+          # Xóa cache Gradle liên quan đến recloudstream
+          rm -rf ~/.gradle/caches/modules-2/files-2.1/com.github.recloudstream || true
+          rm -rf ~/.gradle/caches/modules-2/metadata-2.106/descriptors/com.github.recloudstream || true
+          rm -rf ~/.gradle/caches/modules-2/metadata-2.107/descriptors/com.github.recloudstream || true
+          # Build với refresh dependencies
+          ./gradlew make makePluginsJson --no-daemon --refresh-dependencies
           mkdir -p $GITHUB_WORKSPACE/builds
           cp **/build/*.cs3 $GITHUB_WORKSPACE/builds/ || true
           cp build/plugins.json $GITHUB_WORKSPACE/builds/ || true
