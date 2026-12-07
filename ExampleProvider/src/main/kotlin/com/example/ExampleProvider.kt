@@ -14,6 +14,7 @@ class LvguoProvider : MainAPI() {
     override val mainPage = mainPageOf(
         "" to "Trang chủ",
         "/tag/doushi/" to "都市",
+        "/tag/mogai/" to "魔改",
         "/tag/jinji-luanlun/" to "禁忌"
     )
 
@@ -35,13 +36,13 @@ class LvguoProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse? {
         val doc = app.get(url).document
-        val title = doc.selectFirst("h1, .title, title")?.text()?.substringBefore(" 在线观看")?.trim()
+        val title = doc.selectFirst("h1, .HeidouViews_cardTitle___kul4, title")?.text()?.substringBefore(" 在线观看")?.trim()
             ?: url.substringAfterLast("/").substringBefore("-tb")
 
         val plot = doc.selectFirst("p, .synopsis, .description")?.text()
 
-        val episodeCount = doc.select("button, a, span").mapNotNull { el ->
-            el.text().toIntOrNull()
+        val episodeCount = doc.select("button, a, span, .HeidouViews_status__D001C").mapNotNull { el ->
+            el.text().replace("全", "").replace("集", "").toIntOrNull()
         }.maxOrNull() ?: 1
 
         val seriesId = url.substringAfter("/series/details/").substringBefore("-tb.html")
@@ -90,8 +91,9 @@ class LvguoProvider : MainAPI() {
         val href = absUrl("href")
         if (!href.contains("/series/details/")) return null
 
-        val title = text().lines().firstOrNull { it.isNotBlank() && !it.contains("热度") && !it.contains("集") }
-            ?.trim() ?: return null
+        val title = selectFirst(".HeidouViews_cardTitle___kul4, a")?.text()?.trim()
+            ?: text().lines().firstOrNull { it.isNotBlank() && !it.contains("热度") && !it.contains("集") }?.trim()
+            ?: return null
 
         return newTvSeriesSearchResponse(title, href, TvType.TvSeries)
     }
