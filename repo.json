@@ -1,0 +1,8 @@
+{
+  "name": "TestPlugins",
+  "description": "Plugin 黑豆短剧",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/duc2ht/TestPlugins/builds/plugins.json"
+  ]
+}
