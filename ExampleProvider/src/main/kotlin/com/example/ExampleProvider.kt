@@ -33,14 +33,13 @@ class LvguoProvider : MainAPI() {
             .distinctBy { it.url }
     }
 
-    override suspend fun load(url: String): LoadResponse {
+    override suspend fun load(url: String): LoadResponse? {
         val doc = app.get(url).document
         val title = doc.selectFirst("h1, .title, title")?.text()?.substringBefore(" 在线观看")?.trim()
             ?: url.substringAfterLast("/").substringBefore("-tb")
 
         val plot = doc.selectFirst("p, .synopsis, .description")?.text()
 
-        // Đếm số tập từ nút số (1,2,3... hoặc text "全X集" / "更新至X集")
         val episodeCount = doc.select("button, a, span").mapNotNull { el ->
             el.text().toIntOrNull()
         }.maxOrNull() ?: 1
@@ -67,19 +66,22 @@ class LvguoProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val (seriesId, ep) = data.split("|")
+        val parts = data.split("|")
+        if (parts.size < 2) return false
+        val seriesId = parts[0]
+        val ep = parts[1]
+
         val m3u8 = "https://heidoudjj.com/play/$seriesId/$ep.m3u8"
 
         callback.invoke(
-            newExtractorLink(
+            ExtractorLink(
                 source = name,
                 name = "$name - Tập $ep",
                 url = m3u8,
+                referer = mainUrl,
+                quality = Qualities.Unknown.value,
                 type = ExtractorLinkType.M3U8
-            ) {
-                this.referer = mainUrl
-                this.quality = Qualities.Unknown.value
-            }
+            )
         )
         return true
     }
