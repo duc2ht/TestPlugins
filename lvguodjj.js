@@ -1,4 +1,4 @@
-/* 黑豆短剧镜像站（lvguodjj.com）：站点数据全部来自同源 JSON 接口 /api/v1/page?path=，
+/* lvguodjj.com：站点数据全部来自同源 JSON 接口 /api/v1/page?path=，
    播放地址来自 /api/v1/play/{视频 id}/{集数}.m3u8（AES-128 加密，密钥为清单内相对地址）。
    站点同一套模板还挂在多个镜像域名下，换域名只需改 BASE 与 domains。 */
 const BASE = 'https://lvguodjj.com';
@@ -95,13 +95,13 @@ function listOf(payload) {
 
 Park.register({
   key: 'lvguodjj',
-  name: '黑豆短剧',
-  version: '0.0.1',
+  name: 'lvguodjj.com',
+  version: '0.0.2',
   minAppVersion: '0.13.6',
   type: 'video',
-  category: 'adult',
+  category: 'aiDrama',
   color: '#E5355F',
-  description: '成人短剧、漫剧与真人短剧，分集在线播放',
+  description: 'AI 短剧、漫剧与真人短剧，分集在线播放',
   homepage: BASE + '/',
   domains: ['lvguodjj.com'],
   language: 'zh',
