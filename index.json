@@ -4,13 +4,13 @@
   "sources": [
     {
       "key": "lvguodjj",
-      "name": "黑豆短剧",
-      "version": "0.0.1",
+      "name": "lvguodjj.com",
+      "version": "0.0.2",
       "minAppVersion": "0.13.6",
       "type": "video",
-      "category": "adult",
-      "file": "https://github.com/duc2ht/TestPlugins/raw/refs/heads/master/lvguodjj.js",
-      "description": "成人短剧、漫剧与真人短剧，分集在线播放"
+      "category": "aiDrama",
+      "file": "lvguodjj.js",
+      "description": "AI 短剧、漫剧与真人短剧，分集在线播放"
     }
   ]
 }
