@@ -1,0 +1,16 @@
+{
+  "name": "My Sources",
+  "apiVersion": 2,
+  "sources": [
+    {
+      "key": "lvguodjj",
+      "name": "黑豆短剧",
+      "version": "0.0.1",
+      "minAppVersion": "0.13.6",
+      "type": "video",
+      "category": "adult",
+      "file": "lvguodjj.js",
+      "description": "成人短剧、漫剧与真人短剧，分集在线播放"
+    }
+  ]
+}
