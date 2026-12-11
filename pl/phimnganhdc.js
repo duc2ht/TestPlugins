@@ -1,184 +1,146 @@
-/*
- * Phim Ngắn HDC (phimnganhdc.com) — plugin HentaiPark.
- * Danh sách/搜索 qua /danh-sach/* và /?search=.
- * Video HLS nằm ở play.streamxemphimhd.site; site giấu link bằng
- * _0xData + atob/reverse, plugin tự giải mã (hàm resolveWatchUrl).
- */
-const ORIGIN = 'https://phimnganhdc.com';
-const UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
-
-const FEEDS = {
-  ranking:   '/danh-sach/bang-xep-hang',
-  completed: '/danh-sach/phim-hoan-thanh',
-  upcoming:  '/danh-sach/phim-sap-chieu',
-};
-
-function abs(u) { return !u ? '' : (u.indexOf('http') === 0 ? u : ORIGIN + (u[0] === '/' ? u : '/' + u)); }
-function unesc(s) {
-  return String(s == null ? '' : s)
-    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').trim();
-}
-function stripTags(s) { return unesc(String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')); }
-function first(html, re) { const m = html.match(re); return m ? (m[1] != null ? m[1] : m[0]) : ''; }
-
-// HTTP: chấp nhận cả Park.http.get lẫn fetch toàn cục.
-async function request(url, headers) {
-  const opts = { headers: headers || {} };
-  let res;
-  if (typeof Park !== 'undefined' && Park.http && typeof Park.http.get === 'function') res = await Park.http.get(url, opts);
-  else if (typeof Park !== 'undefined' && typeof Park.fetch === 'function') res = await Park.fetch(url, opts);
-  else res = await fetch(url, opts);
-  if (typeof res === 'string') return res;
-  if (res == null) return '';
-  if (typeof res.text === 'function') return await res.text();
-  if (typeof res.body === 'string') return res.body;
-  if (typeof res.data === 'string') return res.data;
-  return '';
-}
-async function getHtml(url, referer) {
-  const h = { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'vi,en;q=0.8' };
-  if (referer) h.Referer = referer;
-  return await request(url, h);
-}
-
-function parseItems(html) {
-  const items = [], seen = {};
-  const parts = html.split('<li class="item">');
-  for (let i = 1; i < parts.length; i++) {
-    const c = parts[i];
-    const a = c.match(/<a href="(https?:\/\/phimnganhdc\.com\/[^"]+)"[^>]*title="([^"]*)"/);
-    if (!a) continue;
-    const idm = a[1].match(/-(\d+)\/?$/);
-    if (!idm) continue;
-    const id = idm[1];
-    if (seen[id]) continue;
-    seen[id] = 1;
-    const img = c.match(/<img[^>]*class="[^"]*img-film[^"]*"[^>]*src="([^"]+)"/) ||
-                c.match(/<img[^>]*src="([^"]+)"[^>]*class="[^"]*img-film/);
-    items.push({ id: id, url: a[1], title: unesc(a[2]), cover: abs(img ? img[1] : '') });
-  }
-  return items;
-}
-function hasNext(html, page) {
-  return /rel="next"/.test(html) || new RegExp('\\?page=' + (page + 1) + '[^0-9]').test(html);
-}
-
-// Giải mã link HLS do site giấu.
-function decodeToken(chunks, secret) {
-  try { return atob(chunks.join('').split('').reverse().join('').replace(secret, '')); }
-  catch (e) { return ''; }
-}
-function resolveWatchUrl(html, epId) {
-  const direct = html.match(/https:\/\/play\.streamxemphimhd\.site\/hls\/[A-Za-z0-9]+\/master\.txt/);
-  if (direct) return direct[0];
-  const secret = first(html, /_0xS\s*=\s*"([^"]*)"/);
-  const b64 = first(html, /JSON\.parse\(atob\("([^"]+)"\)\)/);
-  if (!secret || !b64) return '';
-  let data;
-  try { data = JSON.parse(atob(b64)); } catch (e) { return ''; }
-  const pid = (String(epId || '').match(/-(\d+)$/) || [])[1];
-  if (pid && data[pid]) { const u = decodeToken(data[pid], secret); if (u) return u; }
-  for (const k in data) { const u = decodeToken(data[k], secret); if (u) return u; }
-  return '';
-}
-
-function parseChapters(html) {
-  const seen = {}, list = [];
-  const re = /href="https?:\/\/phimnganhdc\.com\/([^"\/]+)\/tap-(\d+)-(\d+)"/g;
-  let m;
-  while ((m = re.exec(html))) {
-    const num = parseInt(m[2], 10);
-    if (seen[num]) continue;
-    seen[num] = 1;
-    list.push({ id: 'tap-' + num + '-' + m[3], title: 'Tập ' + num, _n: num });
-  }
-  list.sort(function (a, b) { return a._n - b._n; });
-  return list.map(function (x) { return { id: x.id, title: x.title }; });
-}
-
+/* Phim Ngắn HDC（phimnganhdc.com）：越南短剧目录、搜索与 HLS 播放。
+ * 播放页用 _0xData + _0xS 混淆，由 resolveWatchUrl() 还原 master.txt。 */
 Park.register({
+  i18n: {
+    en: {'排行榜':'Ranking','已完结':'Completed','即将上映':'Upcoming',
+      '作品不存在或已下架':'Work not found or removed','找不到可播放的剧集':'No playable episode found',
+      '未能解析播放地址':'Failed to resolve the playback URL','原画':'Original'},
+    'zh-Hant': {'已完结':'已完結','即将上映':'即將上映','原画':'原畫'},
+  },
   key: 'phimnganhdc',
   name: 'Phim Ngắn HDC',
   version: '0.0.1',
-  minAppVersion: '0.9.2',
+  minAppVersion: '0.13.6',
   type: 'video',
   category: 'shortvideo',
-  color: '#E5355F',
-  description: '越南短剧聚合站：排行榜、已完结、搜索与 HLS 播放。',
-  homepage: ORIGIN,
+  language: 'vi',
+  color: '#e5355f',
+  homepage: 'https://phimnganhdc.com/',
+  description: '越南短剧目录、搜索与 HLS 播放',
   domains: ['phimnganhdc.com'],
+  network: {mode: 'native'},
+  media: {mode: 'browser', origin: 'https://phimnganhdc.com'},
   linkPatterns: ['phimnganhdc\\.com/([\\w-]+-\\d+)'],
   idPattern: '^[\\w-]+-\\d+$',
-  imageHeaders: { Referer: ORIGIN + '/' },
-  media: {
-    mode: 'browser',
-    origin: 'https://play.streamxemphimhd.site',
-    domains: ['play.streamxemphimhd.site', 'tiktok.phimhdc.com'],
-  },
+  imageHeaders: {Referer: 'https://phimnganhdc.com/'},
   browseLayout: 'grid',
   defaultFeed: 'ranking',
-  searchHint: '输入片名或关键词，例如：霸总 / 复仇',
+  searchHint: '输入短剧名或关键词，例如：霸总 / 复仇',
   feeds: [
-    { key: 'ranking',   name: '排行榜' },
-    { key: 'completed', name: '已完结' },
-    { key: 'upcoming',  name: '即将上映' },
+    {key: 'ranking', label: '排行榜'},
+    {key: 'completed', label: '已完结'},
+    {key: 'upcoming', label: '即将上映'},
   ],
-  i18n: {
-    'zh-Hant': { '已完结': '已完結', '即将上映': '即將上映', '找不到可播放的剧集': '找不到可播放的劇集', '未能解析播放地址': '未能解析播放位址', '原画': '原畫' },
-    en: { '排行榜': 'Ranking', '已完结': 'Completed', '即将上映': 'Upcoming', '找不到可播放的剧集': 'No playable episode found', '未能解析播放地址': 'Failed to resolve the playback URL', '原画': 'Original' },
+  FEEDS: {
+    ranking: '/danh-sach/bang-xep-hang',
+    completed: '/danh-sach/phim-hoan-thanh',
+    upcoming: '/danh-sach/phim-sap-chieu',
   },
-
-  async feed(key, req) {
-    req = req || {};
-    const page = Math.max(1, req.page || 1);
-    const url = ORIGIN + (FEEDS[key] || FEEDS.ranking) + (page > 1 ? '?page=' + page : '');
-    const html = await getHtml(url, ORIGIN + '/');
-    return { items: parseItems(html), hasNext: hasNext(html, page) };
+  validId(value) {
+    const id = String(value || '').trim().replace(/^\//, '');
+    if (!/^[A-Za-z0-9][\w-]*-[0-9]{1,10}$/.test(id)) throw Park.error('NOT_FOUND', '作品不存在或已下架');
+    return id;
   },
-
-  async search(req) {
-    req = req || {};
-    const kw = String(req.keyword || '').trim();
-    const page = Math.max(1, req.page || 1);
-    if (!kw) return { items: [], hasNext: false };
-    let url = ORIGIN + '/?search=' + encodeURIComponent(kw);
-    if (page > 1) url += '&page=' + page;
-    const html = await getHtml(url, ORIGIN + '/');
-    return { items: parseItems(html), hasNext: hasNext(html, page) };
+  async html(url) {
+    const r = await this.http.get(url, {timeout: 30000});
+    if (r.status === 404) throw Park.error('NOT_FOUND', '作品不存在或已下架');
+    if (r.status === 403 || r.status === 503) throw Park.error('CLOUDFLARE', '请求被站点拦截');
+    if (!r.ok) throw Park.error('HTTP', '请求失败', {status: r.status});
+    try { return r.text(); } catch (_) { throw Park.error('PARSE', '返回内容无法读取'); }
   },
-
-  async detail(id) {
-    const clean = String(id).replace(/^\//, '');
-    const url = clean.indexOf('http') === 0 ? clean : ORIGIN + '/' + clean;
-    const html = await getHtml(url, ORIGIN + '/');
-    if (!/sf-detail|movie-episode-state/.test(html)) throw Park.error('NOT_FOUND', '作品不存在或已下架');
-    const title = unesc(first(html, /<h1 class="sf-detail-h1"><span class="title" itemprop="name">([^<]*)<\/span>/)) || unesc(first(html, /<h1[^>]*>([^<]*)<\/h1>/));
-    const altTitle = unesc(first(html, /<h2 class="sf-detail-h2"><span class="real-name">([^<]*)<\/span>/));
-    const cover = abs(first(html, /<img itemprop="image" src="([^"]+)"/));
-    const rating = parseFloat(first(html, /<span class="sf-chip-gold">\s*[^\d]*([\d.]+)</)) || 0;
-    const yearM = html.match(/<span class="sf-chip-outline">(19\d\d|20\d\d)<\/span>/);
-    const tags = [];
-    const gre = /<a href="[^"]*\/the-loai\/[^"]*"[^>]*class="sf-chip-cat"[^>]*>([^<]*)</g;
-    let gm; while ((gm = gre.exec(html))) { const t = unesc(gm[1]); if (t && tags.indexOf(t) < 0) tags.push(t); }
-    const desc = stripTags(first(html, /<div class="sf-detail-content"[^>]*>([\s\S]*?)<\/div>/) || first(html, /itemprop="description">([\s\S]*?)<\/span>/));
-    const chapters = parseChapters(html);
-    const detail = { id: id, url: url, title: title, altTitle: altTitle, cover: cover, rating: rating, tags: tags, year: yearM ? parseInt(yearM[1], 10) : 0, description: desc, mediaKind: 'video' };
-    if (chapters.length) detail.chapters = chapters; else detail.singleChapterId = '_';
+  items(doc) {
+    const seen = new Set();
+    return [...doc.querySelectorAll('li.item')].map((el) => {
+      const a = el.querySelector('a[href]');
+      if (!a) return null;
+      const id = (a.getAttribute('href').match(/-([0-9]{1,10})\/?$/) || [])[1];
+      if (!id || seen.has(id)) return null;
+      seen.add(id);
+      const img = el.querySelector('img.img-film') || el.querySelector('img');
+      const title = a.getAttribute('title') || Park.html.text(a) || '';
+      const item = {id, title, cover: img ? Park.url.site(this, img.getAttribute('src')) : '', mediaKind: 'video'};
+      const badge = el.querySelector('.sf-pill-ep');
+      if (badge) item.badge = Park.html.text(badge);
+      return item;
+    }).filter(Boolean);
+  },
+  page(doc) { return !!doc.querySelector('a[rel="next"]'); },
+  async feed(key, {page = 1} = {}) {
+    const path = this.FEEDS[key] || this.FEEDS.ranking;
+    const url = `https://phimnganhdc.com${path}${page > 1 ? `?page=${page}` : ''}`;
+    const doc = Park.html.parse(await this.html(url));
+    return {items: this.items(doc), hasNext: this.page(doc)};
+  },
+  async search({keyword, page = 1} = {}) {
+    const kw = String(keyword || '').trim();
+    if (!kw) return {items: [], hasNext: false};
+    const url = `https://phimnganhdc.com/?search=${encodeURIComponent(kw)}${page > 1 ? `&page=${page}` : ''}`;
+    const doc = Park.html.parse(await this.html(url));
+    return {items: this.items(doc), hasNext: this.page(doc)};
+  },
+  async detail(value) {
+    const id = this.validId(value);
+    const url = `https://phimnganhdc.com/${id}`;
+    const doc = Park.html.parse(await this.html(url));
+    if (!doc.querySelector('.sf-detail-h1')) throw Park.error('NOT_FOUND', '作品不存在或已下架');
+    const coverEl = doc.querySelector('img[itemprop="image"]');
+    const ratingNum = (Park.html.text(doc.querySelector('.sf-chip-gold')).match(/([0-9]+(?:\.[0-9]+)?)/) || [])[1];
+    const year = (Park.html.text(doc.querySelector('.sf-chip-outline')) || '').match(/\b(19|20)\d\d\b/);
+    const detail = {
+      id,
+      title: Park.html.text(doc.querySelector('.sf-detail-h1 .title')),
+      subtitle: Park.html.text(doc.querySelector('.sf-detail-h2 .real-name')),
+      cover: coverEl ? Park.url.site(this, coverEl.getAttribute('src')) : '',
+      rating: ratingNum ? Number(ratingNum) : undefined,
+      tags: [...doc.querySelectorAll('.sf-chip-cat')].map((el) => el.getAttribute('title') || Park.html.text(el)).filter(Boolean),
+      year: year ? Number(year[0]) : undefined,
+      description: Park.html.strip((doc.querySelector('.movie-content-text') || {}).innerHTML || ''),
+      mediaKind: 'video',
+    };
+    const chapters = [], seen = new Set();
+    for (const a of doc.querySelectorAll('a[href*="/tap-"]')) {
+      const m = (a.getAttribute('href') || '').match(/\/(tap-\d+-(\d+))\/?$/);
+      if (!m || seen.has(m[1])) continue;
+      seen.add(m[1]);
+      chapters.push({id: m[1], title: Park.html.text(a) || `Tập ${Number(m[2])}`, _n: Number(m[2])});
+    }
+    chapters.sort((x, y) => x._n - y._n);
+    if (chapters.length) detail.chapters = chapters.map(({id: cid, title}) => ({id: cid, title}));
+    else detail.singleChapterId = '_';
     return detail;
   },
-
-  async videos(id, episodeId) {
-    const slug = String(id).replace(/-\d+$/, '').replace(/^\//, '');
+  // atob(JSON) → 拼接 → 反转 → 去 _0xS → atob → https URL
+  resolveWatchUrl(html, epId) {
+    const direct = html.match(/https:\/\/play\.streamxemphimhd\.site\/hls\/[A-Za-z0-9]+\/master\.txt/);
+    if (direct) return direct[0];
+    const secret = (html.match(/_0xS\s*=\s*"([^"]*)"/) || [])[1];
+    const payload = (html.match(/JSON\.parse\(atob\("([A-Za-z0-9+/=]+)"\)\)/) || [])[1];
+    if (!secret || !payload) return '';
+    let data;
+    try { data = JSON.parse(atob(payload)); } catch (_) { return ''; }
+    const decode = (chunks) => {
+      try {
+        const out = atob(chunks.join('').split('').reverse().join('').replace(secret, ''));
+        return /^https:\/\//.test(out) ? out : '';
+      } catch (_) { return ''; }
+    };
+    const pid = (String(epId).match(/-(\d+)$/) || [])[1];
+    if (pid && data[pid]) { const hit = decode(data[pid]); if (hit) return hit; }
+    for (const key of Object.keys(data)) { const hit = decode(data[key]); if (hit) return hit; }
+    return '';
+  },
+  async videos(value, episodeId = '_') {
+    const id = this.validId(value);
+    const slug = id.replace(/-[0-9]+$/, '');
     let ep = episodeId && episodeId !== '_' ? String(episodeId) : '';
-    if (!ep) { const d = await this.detail(id); if (d.chapters && d.chapters.length) ep = d.chapters[0].id; }
+    if (!ep) {
+      const d = await this.detail(id);
+      if (d.chapters && d.chapters.length) ep = d.chapters[0].id;
+    }
     if (!ep) throw Park.error('NOT_FOUND', '找不到可播放的剧集');
-    const watchUrl = ORIGIN + '/' + slug + '/' + ep;
-    const html = await getHtml(watchUrl, ORIGIN + '/');
-    const resolved = resolveWatchUrl(html, ep);
-    if (!resolved) throw Park.error('PARSE', '未能解析播放地址');
-    const item = { quality: 0, label: '原画', url: resolved, headers: { Referer: watchUrl, Origin: ORIGIN } };
-    if (/master\.txt|\.m3u8/.test(resolved)) item.format = 'hls';
-    return [item];
+    const watchUrl = `https://phimnganhdc.com/${slug}/${ep}`;
+    const url = this.resolveWatchUrl(await this.html(watchUrl), ep);
+    if (!url) throw Park.error('PARSE', '未能解析播放地址');
+    return [{quality: 0, label: '原画', url, format: 'hls', headers: {Referer: watchUrl, Origin: 'https://phimnganhdc.com'}}];
   },
 });
