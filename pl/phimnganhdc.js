@@ -1,7 +1,7 @@
 Park.register({
   key: 'phimnganhdc',
   name: 'Phim Ngắn HDC',
-  version: '1.0.2', // tăng version để app nhận diện code mới
+  version: '1.0.2', // tăg version để app nhận diện code mới
   minAppVersion: '0.9.2',
   type: 'video', 
   category: 'anime', 
