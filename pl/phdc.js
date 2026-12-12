@@ -1,8 +1,8 @@
-/* Phim Ngắn HDC (phimnganhdc.com) — Fix Disallowed Header */
+/* Phim Ngắn HDC (phimnganhdc.com) — Thử nghiệm Header ở Manifest */
 Park.register({
   key: 'phimnganhdc',
   name: 'Phim Ngắn HDC',
-  version: '1.0.6',
+  version: '1.0.8',
   minAppVersion: '0.13.6',
   type: 'video',
   category: 'shortvideo',
@@ -11,7 +11,16 @@ Park.register({
   homepage: 'https://phimnganhdc.com/',
   domains: ['phimnganhdc.com'],
   network: { mode: 'native' },
-  media: { mode: 'browser', scope: 'session', origin: 'https://phimnganhdc.com' },
+  // CÁCH 2: Thử nhét headers vào cấu hình media
+  media: { 
+    mode: 'native', 
+    scope: 'session', 
+    origin: 'https://phimnganhdc.com',
+    headers: {
+      'Referer': 'https://phimnganhdc.com/',
+      'Origin': 'https://phimnganhdc.com'
+    }
+  },
   linkPatterns: ['phimnganhdc\\.com/([\\w-]+-\\d+)'],
   idPattern: '^[\\w-]+-\\d+$',
   imageHeaders: { Referer: 'https://phimnganhdc.com/' },
@@ -283,14 +292,12 @@ Park.register({
     
     if (!url) throw Park.error('PARSE', 'Không thể giải mã link video');
     
+    // Trả về link sạch, header đã được chuyển lên manifest
     return [{ 
       quality: 0, 
       label: 'Vietsub', 
       url, 
-      format: 'hls', 
-      headers: { 
-        Referer: watchUrl
-      } 
+      format: 'hls'
     }];
   },
 });
