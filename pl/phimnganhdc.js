@@ -1,8 +1,8 @@
-/* Phim Ngắn HDC (phimnganhdc.com) — Bản tối ưu giải mã HLS */
+/* Phim Ngắn HDC (phimnganhdc.com) — Bản tối ưu Native Player & Headers */
 Park.register({
   key: 'phimnganhdc',
   name: 'Phim Ngắn HDC',
-  version: '1.0.4',
+  version: '1.0.5',
   minAppVersion: '0.13.6',
   type: 'video',
   category: 'shortvideo',
@@ -11,10 +11,13 @@ Park.register({
   homepage: 'https://phimnganhdc.com/',
   domains: ['phimnganhdc.com'],
   network: { mode: 'native' },
-  media: { mode: 'browser', scope: 'session', origin: 'https://phimnganhdc.com' },
+  media: { mode: 'native', scope: 'session', origin: 'https://phimnganhdc.com' },
   linkPatterns: ['phimnganhdc\\.com/([\\w-]+-\\d+)'],
   idPattern: '^[\\w-]+-\\d+$',
-  imageHeaders: { Referer: 'https://phimnganhdc.com/' },
+  imageHeaders: { 
+    Referer: 'https://phimnganhdc.com/',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+  },
   browseLayout: 'grid',
   defaultFeed: 'ranking',
   feeds: [
@@ -68,7 +71,14 @@ Park.register({
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let r;
       try {
-        r = await this.http.get(url, { timeout: 30000, responseType: 'text', headers: { 'Accept-Language': 'vi,en;q=0.8' } });
+        r = await this.http.get(url, { 
+          timeout: 30000, 
+          responseType: 'text', 
+          headers: { 
+            'Accept-Language': 'vi,en;q=0.8',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+          } 
+        });
       } catch (e) {
         last = { status: 0 };
         continue;
@@ -206,7 +216,13 @@ Park.register({
       const server = first.getAttribute('data-server') || 'Vietsub #1';
       const url = `https://phimnganhdc.com/ajax/episodes/${slug}?server=${encodeURIComponent(server)}&offset=0&limit=${Math.min(total || 200, 500)}`;
       try {
-        const r = await this.http.get(url, { timeout: 30000, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        const r = await this.http.get(url, { 
+          timeout: 30000, 
+          headers: { 
+            'X-Requested-With': 'XMLHttpRequest',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+          } 
+        });
         const status = Number(r && r.status) || 0;
         if (status >= 200 && status < 300) {
           const data = this.bodyJson(r) || {};
@@ -226,7 +242,6 @@ Park.register({
     return list.map(({ id: cid, title }) => ({ id: cid, title }));
   },
 
-  // Giải mã link HLS bị ẩn bằng atob + đảo chuỗi + xóa muối
   resolveWatchUrl(html, epId) {
     const direct = html.match(/https:\/\/play\.streamxemphimhd\.site\/hls\/[A-Za-z0-9]+\/master\.txt/);
     if (direct) return direct[0];
@@ -277,6 +292,16 @@ Park.register({
     
     if (!url) throw Park.error('PARSE', 'Không thể giải mã link video');
     
-    return [{ quality: 0, label: 'Vietsub', url, format: 'hls', headers: { Referer: watchUrl, Origin: 'https://phimnganhdc.com' } }];
+    return [{ 
+      quality: 0, 
+      label: 'Vietsub', 
+      url, 
+      format: 'hls', 
+      headers: { 
+        Referer: watchUrl, 
+        Origin: 'https://phimnganhdc.com',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      } 
+    }];
   },
 });
