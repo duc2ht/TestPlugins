@@ -1,8 +1,8 @@
-/* Phim Ngắn HDC (phimnganhdc.com) — Bản tối ưu Native Player & Headers */
+/* Phim Ngắn HDC (phimnganhdc.com) — Fix Disallowed Header */
 Park.register({
   key: 'phimnganhdc',
   name: 'Phim Ngắn HDC',
-  version: '1.0.5',
+  version: '1.0.6',
   minAppVersion: '0.13.6',
   type: 'video',
   category: 'shortvideo',
@@ -11,13 +11,10 @@ Park.register({
   homepage: 'https://phimnganhdc.com/',
   domains: ['phimnganhdc.com'],
   network: { mode: 'native' },
-  media: { mode: 'native', scope: 'session', origin: 'https://phimnganhdc.com' },
+  media: { mode: 'browser', scope: 'session', origin: 'https://phimnganhdc.com' },
   linkPatterns: ['phimnganhdc\\.com/([\\w-]+-\\d+)'],
   idPattern: '^[\\w-]+-\\d+$',
-  imageHeaders: { 
-    Referer: 'https://phimnganhdc.com/',
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-  },
+  imageHeaders: { Referer: 'https://phimnganhdc.com/' },
   browseLayout: 'grid',
   defaultFeed: 'ranking',
   feeds: [
@@ -74,10 +71,7 @@ Park.register({
         r = await this.http.get(url, { 
           timeout: 30000, 
           responseType: 'text', 
-          headers: { 
-            'Accept-Language': 'vi,en;q=0.8',
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-          } 
+          headers: { 'Accept-Language': 'vi,en;q=0.8' } 
         });
       } catch (e) {
         last = { status: 0 };
@@ -218,10 +212,7 @@ Park.register({
       try {
         const r = await this.http.get(url, { 
           timeout: 30000, 
-          headers: { 
-            'X-Requested-With': 'XMLHttpRequest',
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-          } 
+          headers: { 'X-Requested-With': 'XMLHttpRequest' } 
         });
         const status = Number(r && r.status) || 0;
         if (status >= 200 && status < 300) {
@@ -298,9 +289,7 @@ Park.register({
       url, 
       format: 'hls', 
       headers: { 
-        Referer: watchUrl, 
-        Origin: 'https://phimnganhdc.com',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        Referer: watchUrl
       } 
     }];
   },
