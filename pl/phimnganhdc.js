@@ -3,7 +3,7 @@ Park.register({
   name: 'Phim Ngắn HDC',
   version: '1.0.3',
   minAppVersion: '0.9.2',
-  type: 'video', // Bắt buộc để app hiểu đây là nội dung video
+  type: 'video', // Bắt buộc để ap hiểu đây là nội dung video
   category: 'anime',
   homepage: 'https://phimnganhdc.com',
   domains: ['phimnganhdc.com'],
