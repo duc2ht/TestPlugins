@@ -53,7 +53,7 @@ Park.register({
   description: '越南短剧目录、搜索与 HLS 播放',
   domains: ['phimnganhdc.com'],
   network: {mode: 'native'},
-  media: {mode: 'browser', origin: 'https://phimnganhdc.com'},
+  media: {mode: 'browser', scope: 'session', origin: 'https://phimnganhdc.com'},
   linkPatterns: ['phimnganhdc\\.com/([\\w-]+-\\d+)'],
   idPattern: '^[\\w-]+-\\d+$',
   imageHeaders: {Referer: 'https://phimnganhdc.com/'},
