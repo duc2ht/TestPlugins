@@ -43,7 +43,7 @@ Park.register({
   },
   key: 'phimnganhdc',
   name: 'Phim Ngắn HDC',
-  version: '0.0.1',
+  version: '0.0.2',
   minAppVersion: '0.13.6',
   type: 'video',
   category: 'shortvideo',
@@ -78,12 +78,54 @@ Park.register({
     return id;
   },
 
+  // http 返回的正文可能是 string / Buffer / Uint8Array / 数字数组 / {type:'Buffer',data} / {text}。
+  bodyText(r) {
+    if (!r) return '';
+    let b = r.body;
+    if (b == null && typeof r.text === 'function') { try { b = r.text(); } catch (_) { b = null; } }
+    if (b == null) return '';
+    if (typeof b === 'string') return b;
+    if (typeof b === 'object' && typeof b.text === 'string' && !Array.isArray(b.data)) return b.text;
+    let bytes = null;
+    try {
+      if (typeof ArrayBuffer !== 'undefined' && b instanceof ArrayBuffer) bytes = new Uint8Array(b);
+      else if (b && b.buffer && b.byteLength) bytes = new Uint8Array(b.buffer, b.byteOffset || 0, b.byteLength);
+    } catch (_) { bytes = null; }
+    if (!bytes) {
+      const arr = Array.isArray(b) ? b : (b && Array.isArray(b.data) ? b.data : null);
+      if (arr) bytes = Uint8Array.from(arr);
+    }
+    if (bytes) {
+      try { return new TextDecoder('utf-8').decode(bytes); } catch (_) {}
+      try { return String.fromCharCode.apply(null, bytes); } catch (_) {}
+    }
+    if (typeof b.toString === 'function') { try { return String(b.toString('utf8') ?? b.toString()); } catch (_) {} }
+    return String(b);
+  },
+  bodyJson(r) {
+    try { return JSON.parse(this.bodyText(r)); } catch (_) { return null; }
+  },
   async html(url) {
-    const r = await this.http.get(url, {timeout: 30000});
-    if (r.status === 404) throw Park.error('NOT_FOUND', '作品不存在或已下架');
-    if (r.status === 403 || r.status === 503) throw Park.error('CLOUDFLARE', '请求被站点拦截');
-    if (!r.ok) throw Park.error('HTTP', '请求失败', {status: r.status});
-    try { return r.text(); } catch (_) { throw Park.error('PARSE', '返回内容无法读取'); }
+    let last = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let r;
+      try {
+        r = await this.http.get(url, {timeout: 30000, responseType: 'text', headers: {'Accept-Language': 'vi,en;q=0.8'}});
+      } catch (e) {
+        last = {status: 0};
+        continue;
+      }
+      const status = Number(r && r.status) || 0;
+      if (status === 404) throw Park.error('NOT_FOUND', '作品不存在或已下架');
+      if (status === 403 || status === 503 || status === 429) throw Park.error('CLOUDFLARE', '请求被站点拦截');
+      if (status && (status < 200 || status >= 300)) { last = r; continue; }
+      const text = this.bodyText(r);
+      if (text && text.indexOf('<') >= 0 && text.length > 200) return text;
+      last = r;
+    }
+    const status = Number(last && last.status) || 0;
+    if (status && (status < 200 || status >= 300)) throw Park.error('HTTP', '请求失败', {status});
+    throw Park.error('PARSE', '返回内容无法读取');
   },
 
   items(doc) {
@@ -124,12 +166,31 @@ Park.register({
     return {items: this.items(doc), hasNext: this.page(doc)};
   },
 
+  // Bỏ dấu tiếng Việt để dựng các biến thể tìm kiếm dự phòng
+  unaccent(text) {
+    return String(text || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+      .replace(/\s+/g, ' ')
+      .trim();
+  },
+
   async search({keyword, page = 1} = {}) {
     const kw = String(keyword || '').trim();
     if (!kw) return {items: [], hasNext: false};
-    const url = `https://phimnganhdc.com/?search=${encodeURIComponent(kw)}${page > 1 ? `&page=${page}` : ''}`;
-    const doc = Park.html.parse(await this.html(url));
-    return {items: this.items(doc), hasNext: this.page(doc)};
+    // Site so khớp rất cứng: "cô giáo" ra 0 nhưng "giáo" ra 5 → thử lần lượt
+    const latin = this.unaccent(kw);
+    const longest = latin.split(' ').sort((a, b) => b.length - a.length)[0] || '';
+    const tried = [...new Set([kw, latin, longest].filter(Boolean))];
+    let last = {items: [], hasNext: false};
+    for (const term of tried) {
+      const url = `https://phimnganhdc.com/?search=${encodeURIComponent(term)}${page > 1 ? `&page=${page}` : ''}`;
+      const doc = Park.html.parse(await this.html(url));
+      last = {items: this.items(doc), hasNext: this.page(doc)};
+      if (last.items.length) return last;
+    }
+    return last;
   },
 
   async detail(value) {
@@ -191,8 +252,8 @@ Park.register({
       const url = `https://phimnganhdc.com/ajax/episodes/${slug}?server=${encodeURIComponent(server)}&offset=0&limit=${Math.min(total || 200, 500)}`;
       try {
         const r = await this.http.get(url, {timeout: 30000, headers: {'X-Requested-With': 'XMLHttpRequest'}});
-        if (r.ok) {
-          const data = JSON.parse(r.text());
+        if (status >= 200 && status < 300) {
+          const data = this.bodyJson(r) || {};
           const arr = Array.isArray(data.episodes) ? data.episodes : [];
           const byId = new Map(list.map((c) => [c.id, c]));
           for (const ep of arr) {
