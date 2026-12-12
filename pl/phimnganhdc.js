@@ -1,10 +1,10 @@
 Park.register({
   key: 'phimnganhdc',
   name: 'Phim Ngắn HDC',
-  version: '1.0.2', // tăg version để app nhận diện code mới
+  version: '1.0.3',
   minAppVersion: '0.9.2',
-  type: 'video', 
-  category: 'anime', 
+  type: 'video', // Bắt buộc để app hiểu đây là nội dung video
+  category: 'anime',
   homepage: 'https://phimnganhdc.com',
   domains: ['phimnganhdc.com'],
   defaultFeed: 'moi-cap-nhat',
@@ -34,15 +34,11 @@ Park.register({
       const slug = href.split('/').filter(Boolean).pop();
       if (!slug) continue;
 
-      // Bắt ảnh bìa chuẩn xác (xử lý lazy-load)
       let cover = '';
       const img = el.querySelector('img');
       if (img) {
-        cover = img.getAttribute('data-src') || 
-                img.getAttribute('data-original') || 
-                img.getAttribute('src') || '';
+        cover = img.getAttribute('data-src') || img.getAttribute('data-original') || img.getAttribute('src') || '';
       }
-      // Nếu không có thẻ img, thử tìm background-image
       if (!cover) {
         const bgEl = el.querySelector('[style*="background-image"]');
         if (bgEl) {
@@ -69,67 +65,45 @@ Park.register({
     
     let description = doc.querySelector('.sf-film-description, .description, .film-info')?.textContent.trim() || '';
 
-    // Bắt buộc phải có ít nhất 1 chapter để app hiện nút Play
-    let chapters = [];
-    const epNodes = doc.querySelectorAll('.episode-list a, .server-list a, a[href*="tap"]');
-    for (const ep of epNodes) {
-      const epHref = ep.getAttribute('href') || '';
-      const epTitle = ep.textContent.trim() || epHref.split('/').pop();
-      const epId = epHref.split('/').filter(Boolean).pop();
-      if (epId) chapters.push({ id: epId, title: epTitle });
-    }
-
-    // Nếu không tìm thấy danh sách tập, gán cứng 1 chapter là "Xem Phim"
-    if (chapters.length === 0) {
-      chapters = [{ id: id, title: 'Xem Phim (Full)' }];
-    }
-
+    // Trả về thông tin cơ bản, KHÔNG cần chapters cho video đơn
     return {
       id: id,
       title: title,
       cover: cover,
       description: description,
-      chapters: chapters,
+      chapters: null, // Phim ngắn không có danh sách tập
+      singleChapterId: id
     };
   },
 
-  async chapter(id, chapterId) {
+  // HÀM BẮT BUỘC CHO VIDEO: Trả về mảng stream
+  async videos(id) {
     const base = 'https://phimnganhdc.com';
+    // Tải trang detail để tìm link nhúng
+    const html = await this.http.text(`${base}/${id}`);
     
-    // Thử các URL có thể chứa video
-    const urlsToTry = [
-      `${base}/${id}/${chapterId}`,
-      `${base}/${id}/tap-${chapterId}`,
-      `${base}/${id}`, // fallback về trang gốc
-    ];
-
-    let html = '';
-    for (const u of urlsToTry) {
-      try {
-        const res = await this.http.text(u);
-        if (res && res.length > 1000) { html = res; break; }
-      } catch (e) {}
+    // 1. Tìm iframe (thường là player)
+    const iframeRegex = /<iframe[^>]+src="([^"]+)"/i;
+    const iframeMatch = html.match(iframeRegex);
+    if (iframeMatch) {
+      return [{ url: iframeMatch[1], format: 'iframe' }];
     }
 
-    if (!html) throw new Error('Không tải được trang phim');
-
-    // 1. Tìm thẻ iframe (thường các web phim ngắn nhúng iframe player)
-    const doc = Park.html.parse(html);
-    const iframe = doc.querySelector('iframe[src]');
-    if (iframe) {
-      const src = iframe.getAttribute('src');
-      if (src.includes('http')) {
-        return { pages: [{ url: src, type: 'iframe' }] };
-      }
+    // 2. Tìm link m3u8 ẩn trong code
+    const m3u8Regex = /(https?:\/\/[^\s"']+\.m3u8[^\s"']*)/i;
+    const m3u8Match = html.match(m3u8Regex);
+    if (m3u8Match) {
+      return [{ url: m3u8Match[1], format: 'hls' }];
     }
 
-    // 2. Tìm link m3u8 hoặc mp4 ẩn trong code
-    const m3u8Match = html.match(/(https?:\/\/[^\s"']+\.m3u8[^\s"']*)/i);
-    if (m3u8Match) return { pages: [{ url: m3u8Match[1], type: 'hls' }] };
+    // 3. Tìm link mp4 ẩn
+    const mp4Regex = /(https?:\/\/[^\s"']+\.mp4[^\s"']*)/i;
+    const mp4Match = html.match(mp4Regex);
+    if (mp4Match) {
+      return [{ url: mp4Match[1], format: 'mp4' }];
+    }
 
-    const mp4Match = html.match(/(https?:\/\/[^\s"']+\.mp4[^\s"']*)/i);
-    if (mp4Match) return { pages: [{ url: mp4Match[1], type: 'mp4' }] };
-
-    throw new Error('Không tìm thấy link stream video');
+    // 4. Nếu không tìm thấy, trả về mảng rỗng (app sẽ hiện nút Open Original Site)
+    return [];
   }
 });
